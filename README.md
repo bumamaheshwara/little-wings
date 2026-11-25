@@ -1,6 +1,6 @@
 # Little Wings – Teacher App
 
-A mobile app for Little Wings Play School teachers to register students, keep full profiles and download PDFs (admission application, ID card, parent meeting report).
+A mobile app for Little Wings Play School teachers to register students, keep full profiles and download PDFs (admission application, ID card, parent meeting report), plus a **Fees** page for total fees, collections (cash or PhonePe / UPI) and balances.
 
 **App address:** https://bumamaheshwara.github.io/little-wings/
 
@@ -41,6 +41,15 @@ A mobile app for Little Wings Play School teachers to register students, keep fu
 
 ---
 
+## Fees (fees.html)
+Open it from the **₹ Fees** button at the top of the app, or go to https://bumamaheshwara.github.io/little-wings/fees.html.
+
+- Shows each student's total fee, what has been collected, and the balance still to pay (least paid first), money received by cash and by PhonePe / UPI, and who collected it.
+- Uses the same Google sign-in and the same approved Teachers and Admins as the Teacher App. Students come from the Teacher App.
+- **One main admin:** the first Admin (recorded in `meta/bootstrap`). Entries from teachers and other admins (new payments, changes, deletions, fee amounts) wait in **Approvals** until the main admin approves them. Only the main admin can change fee records; this is enforced by `firestore.rules`.
+- After changing `firestore.rules`, paste the whole file into Firebase console → Firestore Database → Rules and click **Publish**.
+- Data lives in the Firestore collections `feeAccounts`, `payments` and `feeRequests`.
+
 ## Who can do what
 | | Teacher | Admin (management) |
 |---|---|---|
@@ -50,9 +59,13 @@ A mobile app for Little Wings Play School teachers to register students, keep fu
 | Delete students | – | ✅ |
 | Approve / remove teachers, change roles | – | ✅ |
 | Class teacher list, school details | view | ✅ |
+| See fees, balances and payments | ✅ | ✅ |
+| Send a payment or fee change for approval | ✅ | ✅ |
+| Approve fee entries, change fee records | – | main admin only |
 
 ## Files
 - `index.html`: the whole app
+- `fees.html`: the Fees page
 - `config.js`: your Firebase settings (the only file you edit)
 - `firestore.rules`: security rules to paste into Firebase
 - `manifest.json`, `icon-192.png`, `icon-512.png`: home-screen app icon

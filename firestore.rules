@@ -4,6 +4,9 @@ rules_version = '2';
 //  - The FIRST person to sign in becomes Admin (management).
 //  - Everyone after that waits for an Admin to approve them as Teacher or Admin.
 //  - Only approved Teachers/Admins can read or change student records.
+//  - Fees: approved staff can see fees and send payment entries for approval.
+//    Only the main admin (the first Admin, recorded in meta/bootstrap) can change
+//    fee records or approve / reject entries.
 service cloud.firestore {
   match /databases/{db}/documents {
     function signedIn() { return request.auth != null; }
@@ -12,6 +15,8 @@ service cloud.firestore {
     function isStaff() { return signedIn() && exists(myDoc()) && role() in ['teacher', 'admin']; }
     function isAdmin() { return signedIn() && exists(myDoc()) && role() == 'admin'; }
     function bootstrapPath() { return /databases/$(db)/documents/meta/bootstrap; }
+    function isMain() { return isAdmin() && exists(bootstrapPath())
+                          && get(bootstrapPath()).data.by == request.auth.uid; }
 
     // One-time marker so only the very first account can make itself Admin
     match /meta/bootstrap {
@@ -47,6 +52,30 @@ service cloud.firestore {
     match /settings/{id} {
       allow read: if isStaff();
       allow write: if isAdmin();
+    }
+
+    // ---- Fees ----
+    // Total fee per student (same id as the student record) - main admin only
+    match /feeAccounts/{id} {
+      allow read: if isStaff();
+      allow write: if isMain();
+    }
+    // Approved payments - main admin only
+    match /payments/{id} {
+      allow read: if isStaff();
+      allow write: if isMain();
+    }
+    // Entries from teachers / other admins waiting for the main admin
+    match /feeRequests/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff()
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.kind in ['pay-add', 'pay-edit', 'pay-del', 'fee-set'];
+      allow update: if isMain();
+      allow delete: if isMain()
+                    || (isStaff() && resource.data.uid == request.auth.uid
+                        && resource.data.status == 'pending');
     }
   }
 }
