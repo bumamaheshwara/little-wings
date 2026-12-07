@@ -284,20 +284,23 @@ const PDF = (() => {
     const val=(v,lines=1)=>{T(d,DARK); font(d,'normal',6.6); const t=d.splitTextToSize(clean(v)||'-',W-10).slice(0,lines); d.text(t,5,y); y+=t.length*2.9+1.8;};
     const f=st.father||{}, m=st.mother||{}, e=st.emergency||{};
     font(d,'normal',5.2); const sAddr=d.splitTextToSize(clean(sc.address||''),W-9).filter(Boolean).slice(0,3);
-    const extra=sAddr.length+(sc.phone?1:0), bh=9.2+(extra-1)*2.3+2, by=79.6-bh;
+    const extra=sAddr.length+(sc.phone?1:0), bh=9.2+(extra-1)*2.3+2, by=72.6-bh;
     const room=()=>Math.floor((by-1.5-y)/2.9);
     const sect=(l,v,lines)=>{ if(room()<2) return; lab(l); const n=Math.min(lines,room()); if(n>0) val(v,n); else y-=3.2; };
-    sect('Parents',[f.name&&('F: '+f.name),m.name&&('M: '+m.name)].filter(Boolean).join('   ')||'-',2);
+    const kv=(l,v)=>{ T(d,GREY); font(d,'bold',6); d.text(l,5,y); const lw=d.getTextWidth(l)+1.2; T(d,DARK); font(d,'normal',6.6); d.text(d.splitTextToSize(clean(v)||'-',W-10-lw)[0],5+lw,y); y+=3.2; };
+    lab('Parents'); kv('Father Name:',f.name); kv('Mother Name:',m.name); y+=1.4;
     sect('Emergency contact',[e.name,e.relation&&`(${e.relation})`,e.phone].filter(Boolean).join(' '),2);
-    sect('Address',st.address,3);
     if(st.allergies||st.medical) sect('Allergies / Medical',[st.allergies,st.medical].filter(Boolean).join('; '),2);
+    sect('Address',st.address,3);
     F(d,LIGHT); d.roundedRect(3.5,by,W-7,bh,1.5,1.5,'F');
     T(d,NAVY); font(d,'bold',5.6); d.text('IF FOUND, PLEASE RETURN TO',W/2,by+3.3,{align:'center'});
     font(d,'bold',6.4); const sn=clean(sc.name||'Little Wings Play School'); fit(d,sn,W-9,6.4,4.8); d.text(sn,W/2,by+6.6,{align:'center'});
     font(d,'normal',5.2); T(d,DARK); let ay=by+9.2;
     sAddr.forEach(l=>{ d.text(l,W/2,ay,{align:'center'}); ay+=2.3; });
     if(sc.phone) d.text('Ph: '+clean(sc.phone),W/2,ay,{align:'center'});
-    S(d,DARK); d.setLineWidth(0.2); d.line(W-22,81.5,W-5,81.5); T(d,GREY); font(d,'normal',5); d.text('Principal',W-13.5,83.5,{align:'center'});
+    const sx1=W-27, sx2=W-4, scx=(sx1+sx2)/2;
+    if(sc.signature){ try{ const pr=d.getImageProperties(sc.signature); const mw=sx2-sx1, mh=7.6; let w=mw, h=w*pr.height/pr.width; if(h>mh){ h=mh; w=h*pr.width/pr.height; } d.addImage(sc.signature,'PNG',scx-w/2,81.1-h,w,h); }catch(e){} }
+    S(d,DARK); d.setLineWidth(0.2); d.line(sx1,81.4,sx2,81.4); T(d,GREY); font(d,'normal',5); d.text('Principal',scx,83.4,{align:'center'});
     rainbow(d,0,H-1.8,W,1.8);
     return d;
   }
@@ -932,6 +935,10 @@ function viewTeachers(){
     <label class="f"><span>Address <small style="font-weight:600">(full address – shown on ID card back)</small></span><textarea name="address" rows="3">${esc(sc.address)}</textarea></label>
     <div class="row2"><label class="f"><span>Phone</span><input type="tel" name="phone" value="${esc(sc.phone)}"></label><label class="f"><span>Academic year</span><input type="text" name="year" value="${esc(sc.year)}" placeholder="2026-27"></label></div>
     <label class="f"><span>Email</span><input type="email" name="email" value="${esc(sc.email)}"></label>
+    <div class="f" style="margin-bottom:12px"><span style="display:block;font-size:12.5px;font-weight:800;color:var(--muted);margin-bottom:4px">Principal signature (printed on ID cards)</span>
+      <div style="border:1.5px dashed var(--line);border-radius:12px;height:84px;display:grid;place-items:center;background:#fff;overflow:hidden">${sc.signature?`<img src="${esc(sc.signature)}" alt="Signature" style="max-height:72px;max-width:90%">`:'<span class="muted" style="font-size:13px">No signature yet</span>'}</div>
+      ${adm?`<div style="display:flex;gap:8px;margin-top:8px"><label class="btn ghost sm" style="cursor:pointer;flex:1">✍️ ${sc.signature?'Change':'Upload'} signature<input type="file" accept="image/*" hidden onchange="pickSignature(this)"></label>${sc.signature?`<button type="button" class="btn danger sm" onclick="removeSignature()">Remove</button>`:''}</div>
+      <p class="muted" style="font-size:12px;margin:6px 0 0">Sign in blue or black ink on white paper and take a clear photo (or use a scanned signature). The white background is removed automatically.</p>`:''}</div>
     ${adm?'<button class="btn block">Save school details</button>':'<p class="muted" style="font-size:12.5px;margin:0">Only Admins can change school details.</p>'}</fieldset></form></div>
   ${adm ? `<div class="card"><h3>💾 Backup &amp; restore</h3>
     <p class="muted" style="margin:-4px 0 10px;font-size:13px">Download a backup file of all students (with photos, notes and progress), class teachers and school details. Keep it on your computer or Google Drive. Tip: download one every week.</p>
@@ -1012,7 +1019,35 @@ async function delTeacher(id){
   const n = students().filter(s=>s.teacherId===id).length;
   if (await confirmBox('Delete teacher?', n ? `${n} student(s) are assigned to this teacher. They will show no class teacher until you reassign them.` : 'This teacher will be removed.')) { Store.remove('teachers', id); toast('Teacher removed'); render(); }
 }
-function saveSchool(){ const fd=new FormData($('#schoolForm')); const o={}; ['name','address','phone','year','email'].forEach(k=>o[k]=(fd.get(k)||'').trim()); Store.saveSchool(o); toast('School details saved'); }
+function saveSchool(){ const fd=new FormData($('#schoolForm')); const o=Object.assign({},Store.data.school); ['name','address','phone','year','email'].forEach(k=>o[k]=(fd.get(k)||'').trim()); Store.saveSchool(o); toast('School details saved'); }
+function pickSignature(input){
+  const file = input.files && input.files[0]; input.value = ''; if (!file) return;
+  const r = new FileReader();
+  r.onload = () => { const img = new Image(); img.onload = () => {
+    const k = Math.min(1, 1400/img.width), W = Math.round(img.width*k), H = Math.round(img.height*k);
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(img,0,0,W,H);
+    const id = x.getImageData(0,0,W,H), px = id.data; let minX=W, minY=H, maxX=-1, maxY=-1;
+    for (let i=0, n=0; i<px.length; i+=4, n++) {
+      const l = 0.299*px[i]+0.587*px[i+1]+0.114*px[i+2];
+      const a = l>=215 ? 0 : l<=150 ? 255 : Math.round(255*(215-l)/65);
+      px[i+3] = Math.min(px[i+3], a);
+      if (px[i+3] > 40) { const X=n%W, Y=(n/W)|0; if(X<minX)minX=X; if(X>maxX)maxX=X; if(Y<minY)minY=Y; if(Y>maxY)maxY=Y; }
+    }
+    if (maxX < 0) { toast('No signature found in that image'); return; }
+    x.putImageData(id,0,0);
+    const pad = 6; minX=Math.max(0,minX-pad); minY=Math.max(0,minY-pad); maxX=Math.min(W-1,maxX+pad); maxY=Math.min(H-1,maxY+pad);
+    const cw = maxX-minX+1, ch = maxY-minY+1, s = Math.min(1, 700/cw, 260/ch);
+    const o = document.createElement('canvas'); o.width = Math.round(cw*s); o.height = Math.round(ch*s);
+    o.getContext('2d').drawImage(c, minX, minY, cw, ch, 0, 0, o.width, o.height);
+    const sig = o.toDataURL('image/png');
+    Store.saveSchool(Object.assign({}, Store.data.school, { signature: sig })); toast('Signature saved – it will print on ID cards'); render();
+  }; img.onerror = () => toast('Could not read that image'); img.src = r.result; };
+  r.readAsDataURL(file);
+}
+async function removeSignature(){
+  if (await confirmBox('Remove signature?', 'ID cards will print with a blank signature line.', 'Remove')) { const o = Object.assign({}, Store.data.school); delete o.signature; Store.saveSchool(o); toast('Signature removed'); }
+  render();
+}
 
 /* ---------- start ---------- */
 (function start(){ const h=location.hash.slice(1); if (NAV.some(n=>n[0]===h)) S.view=h; setSync(); render(); Store.init(); })();
