@@ -57,6 +57,13 @@ A mobile app for Little Wings Play School teachers to register students, keep fu
 - `firestore.rules`: security rules to paste into Firebase
 - `manifest.json`, `icon-192.png`, `icon-512.png`: home-screen app icon
 
+## Backup & restore (Admins)
+- **Teachers → Backup & restore → Download backup** saves one `.json` file with every student (photos, notes, progress), the class teachers and the school details. Download one every week and keep it on your computer or Google Drive.
+- **Restore from backup file** adds the students in the backup and replaces any that share the same record. Students who aren't in the backup are kept, and login accounts aren't changed.
+
+## Student photos
+- After choosing a photo, drag it and zoom (slider or pinch) until the face sits inside the oval. The app keeps the original, so you can re-adjust later from **Edit details** or **ID preview → Adjust photo**.
+
 ## Good to know
 - The Firebase free plan covers 1 GiB of data, 50,000 reads and 20,000 writes per day, which is plenty for a play school.
 - The values in `config.js` are not passwords, so a public repository is fine. Student data lives only in Firebase, behind sign-in and the security rules.

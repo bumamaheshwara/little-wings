@@ -152,6 +152,12 @@ fieldset{border:0;padding:0;margin:0}
 .role{font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px;background:#eef1fa;color:var(--navy)}
 .role.admin{background:#fde7f0;color:#a3204f}.role.pending{background:#fff1e0;color:#a85c00}
 code{background:#eef1fa;padding:1px 5px;border-radius:5px;font-size:13px}
+.crop{position:relative;width:240px;height:280px;margin:6px auto 10px;overflow:hidden;border-radius:14px;background:#222;touch-action:none;cursor:grab;user-select:none}
+.crop img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;pointer-events:none;-webkit-user-drag:none}
+.crop .guide{position:absolute;left:21%;top:9%;width:58%;height:60%;border:2px dashed rgba(255,255,255,.95);border-radius:50%;box-shadow:0 0 0 999px rgba(0,0,0,.38);pointer-events:none}
+.crop .shl{position:absolute;left:6%;right:6%;bottom:-30%;height:42%;border:2px dashed rgba(255,255,255,.7);border-radius:50% 50% 0 0;pointer-events:none}
+.zoomrow{display:flex;align-items:center;gap:10px;max-width:300px;margin:0 auto}
+.zoomrow input{flex:1}
 @media (min-width:600px){main{padding:20px}}
 </style>
 </head>
@@ -277,15 +283,20 @@ const PDF = (() => {
     let y=16; const lab=(l)=>{T(d,PINK); font(d,'bold',5.8); d.text(l.toUpperCase(),5,y); y+=3.2;};
     const val=(v,lines=1)=>{T(d,DARK); font(d,'normal',6.6); const t=d.splitTextToSize(clean(v)||'-',W-10).slice(0,lines); d.text(t,5,y); y+=t.length*2.9+1.8;};
     const f=st.father||{}, m=st.mother||{}, e=st.emergency||{};
-    lab('Parents'); val([f.name&&('F: '+f.name),m.name&&('M: '+m.name)].filter(Boolean).join('   ')||'-',2);
-    lab('Emergency contact'); val([e.name,e.relation&&`(${e.relation})`,e.phone].filter(Boolean).join(' '),2);
-    lab('Address'); val(st.address,3);
-    if(st.allergies||st.medical){ lab('Allergies / Medical'); val([st.allergies,st.medical].filter(Boolean).join('; '),2); }
-    y=Math.max(y+1,60); F(d,LIGHT); d.roundedRect(3.5,y,W-7,13,1.5,1.5,'F');
-    T(d,NAVY); font(d,'bold',5.6); d.text('IF FOUND, PLEASE RETURN TO',W/2,y+3.3,{align:'center'});
-    font(d,'bold',6.4); d.text(clean(sc.name||'Little Wings Play School'),W/2,y+6.5,{align:'center'});
-    font(d,'normal',5.2); T(d,DARK); d.text(d.splitTextToSize(clean(sc.address||''),W-10).slice(0,1),W/2,y+9.2,{align:'center'});
-    if(sc.phone) d.text('Ph: '+clean(sc.phone),W/2,y+11.8,{align:'center'});
+    font(d,'normal',5.2); const sAddr=d.splitTextToSize(clean(sc.address||''),W-9).filter(Boolean).slice(0,3);
+    const extra=sAddr.length+(sc.phone?1:0), bh=9.2+(extra-1)*2.3+2, by=79.6-bh;
+    const room=()=>Math.floor((by-1.5-y)/2.9);
+    const sect=(l,v,lines)=>{ if(room()<2) return; lab(l); const n=Math.min(lines,room()); if(n>0) val(v,n); else y-=3.2; };
+    sect('Parents',[f.name&&('F: '+f.name),m.name&&('M: '+m.name)].filter(Boolean).join('   ')||'-',2);
+    sect('Emergency contact',[e.name,e.relation&&`(${e.relation})`,e.phone].filter(Boolean).join(' '),2);
+    sect('Address',st.address,3);
+    if(st.allergies||st.medical) sect('Allergies / Medical',[st.allergies,st.medical].filter(Boolean).join('; '),2);
+    F(d,LIGHT); d.roundedRect(3.5,by,W-7,bh,1.5,1.5,'F');
+    T(d,NAVY); font(d,'bold',5.6); d.text('IF FOUND, PLEASE RETURN TO',W/2,by+3.3,{align:'center'});
+    font(d,'bold',6.4); const sn=clean(sc.name||'Little Wings Play School'); fit(d,sn,W-9,6.4,4.8); d.text(sn,W/2,by+6.6,{align:'center'});
+    font(d,'normal',5.2); T(d,DARK); let ay=by+9.2;
+    sAddr.forEach(l=>{ d.text(l,W/2,ay,{align:'center'}); ay+=2.3; });
+    if(sc.phone) d.text('Ph: '+clean(sc.phone),W/2,ay,{align:'center'});
     S(d,DARK); d.setLineWidth(0.2); d.line(W-22,81.5,W-5,81.5); T(d,GREY); font(d,'normal',5); d.text('Principal',W-13.5,83.5,{align:'center'});
     rainbow(d,0,H-1.8,W,1.8);
     return d;
@@ -517,7 +528,7 @@ function renderNav(){
 function go(view, opts={}){
   S.view = view; Object.assign(S, opts);
   if (view==='register' && !('editId' in opts)) S.editId = null;
-  if (view==='register') S.draftPhoto = S.editId ? (Store.data.students[S.editId]||{}).photo||null : null;
+  if (view==='register') { const ex = S.editId ? (Store.data.students[S.editId]||{}) : {}; S.draftPhoto = ex.photo||null; S.draftOrig = ex.photoOrig||null; S.draftCrop = ex.photoCrop||null; }
   const hash = view==='student' ? '' : view;
   try { if (hash && location.hash.slice(1)!==hash) history.replaceState(null,'','#'+hash); } catch(e) {}
   render(); window.scrollTo(0,0);
@@ -649,10 +660,7 @@ function viewRegister(){
   <div class="hello"><h1>${e?'Edit student':'New registration'}</h1><p>${e?esc(e.name):'Fill in the details from the admission form'}</p></div>
   <form id="regForm" onsubmit="event.preventDefault();saveStudent()">
   <div class="card">${sec("Child's details",'var(--pink)')}
-    <div class="photo-in"><div class="ph" id="phPrev">${S.draftPhoto?`<img src="${esc(S.draftPhoto)}">`:'No photo'}</div>
-      <div><label class="btn ghost sm" style="cursor:pointer">📷 ${S.draftPhoto?'Change':'Add'} photo<input type="file" accept="image/*" hidden onchange="pickPhoto(this)"></label>
-      ${S.draftPhoto?`<button type="button" class="btn ghost sm" style="margin-top:6px" onclick="S.draftPhoto=null;$('#phPrev').innerHTML='No photo'">Remove</button>`:''}
-      <p class="muted" style="font-size:12px;margin:6px 0 0">Passport-style photo, used on the ID card</p></div></div>
+    <div class="photo-in"><div class="ph" id="phPrev">${S.draftPhoto?`<img src="${esc(S.draftPhoto)}">`:'No photo'}</div><div id="phCtl">${photoCtlHTML()}</div></div>
     ${inp('name','Full name *',s.name,'text','required')}
     <div class="row2">${inp('dob','Date of birth *',s.dob,'date','required')}${sel('gender','Gender *',s.gender,['Boy','Girl'])}</div>
     <div class="row2">${sel('blood','Blood group',s.blood,['A+','A-','B+','B-','O+','O-','AB+','AB-'])}${inp('motherTongue','Mother tongue',s.motherTongue)}</div>
@@ -680,16 +688,81 @@ function viewRegister(){
   <div class="sticky-save">${e?`<button type="button" class="btn ghost" onclick="openStudent('${esc(e.id)}')">Cancel</button>`:''}<button class="btn pink" type="submit" >${e?'Save changes':'✓ Register student'}</button></div>
   </form>`;
 }
-function pickPhoto(input){
-  const file = input.files && input.files[0]; if (!file) return;
+/* ---- photo: load, then adjust (drag + zoom) so the face is centred ---- */
+function loadPhotoFile(file, cb){
+  if (!file) return;
   const r = new FileReader();
   r.onload = () => { const img = new Image(); img.onload = () => {
-    const W=300, H=350, c=document.createElement('canvas'); c.width=W; c.height=H; const x=c.getContext('2d');
-    const sc = Math.max(W/img.width, H/img.height), w=img.width*sc, h=img.height*sc;
-    x.fillStyle='#fff'; x.fillRect(0,0,W,H); x.drawImage(img,(W-w)/2,(H-h)/2,w,h);
-    S.draftPhoto = c.toDataURL('image/jpeg',0.78); $('#phPrev').innerHTML = `<img src="${S.draftPhoto}">`;
+    const M = 1000, k = Math.min(1, M/Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(img,0,0,c.width,c.height);
+    cb(c.toDataURL('image/jpeg', 0.82));
   }; img.onerror = () => toast('Could not read that image'); img.src = r.result; };
   r.readAsDataURL(file);
+}
+const CROP = { VW:240, VH:280 };
+function openCropper(src, onDone, onCancel, init){
+  sheet(`<h3>Adjust photo</h3><p class="muted" style="margin:-4px 0 4px;font-size:13px;text-align:center">Drag the photo to move it. Zoom with the slider (or pinch). Keep the face inside the oval.</p>
+    <div class="crop" id="crop"><img id="cropImg" alt=""><div class="guide"></div><div class="shl"></div></div>
+    <div class="zoomrow"><span>➖</span><input type="range" id="cropZoom" min="1" max="4" step="0.01" value="1"><span>➕</span></div>
+    <div style="text-align:center;margin-top:8px"><button class="btn ghost sm" onclick="cropReset()">↺ Reset</button></div>
+    <div class="acts"><button class="btn ghost" onclick="closeSheet();CROP.cancel&&CROP.cancel()">Cancel</button><button class="btn green" onclick="cropDone()">✓ Use photo</button></div>`);
+  CROP.done = onDone; CROP.cancel = onCancel; CROP.src = src; CROP.init = init || null;
+  const img = $('#cropImg');
+  img.onload = () => {
+    CROP.w = img.naturalWidth; CROP.h = img.naturalHeight; CROP.base = Math.max(CROP.VW/CROP.w, CROP.VH/CROP.h);
+    cropReset();
+    const ini = CROP.init; if (ini && ini.z) { cropZoomTo(ini.z); const s = CROP.base*CROP.z; CROP.x = CROP.VW/2-ini.fx*CROP.w*s; CROP.y = CROP.VH/2-ini.fy*CROP.h*s; cropApply(); }
+    const box = $('#crop'), pts = new Map(); let last = null, pinch = null;
+    box.addEventListener('pointerdown', e => { box.setPointerCapture(e.pointerId); pts.set(e.pointerId, {x:e.clientX, y:e.clientY}); last = {x:e.clientX, y:e.clientY}; if (pts.size===2) { const [p1,p2]=[...pts.values()]; pinch = {d:Math.hypot(p1.x-p2.x,p1.y-p2.y), z:CROP.z}; } });
+    box.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+      if (pts.size===2 && pinch) { const [p1,p2]=[...pts.values()]; cropZoomTo(pinch.z*Math.hypot(p1.x-p2.x,p1.y-p2.y)/pinch.d); return; }
+      if (last) { CROP.x += e.clientX-last.x; CROP.y += e.clientY-last.y; last = {x:e.clientX, y:e.clientY}; cropApply(); }
+    });
+    const up = e => { pts.delete(e.pointerId); pinch = null; const r = [...pts.values()][0]; last = r ? {x:r.x, y:r.y} : null; };
+    box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+    box.addEventListener('wheel', e => { e.preventDefault(); cropZoomTo(CROP.z*(e.deltaY<0?1.06:1/1.06)); }, {passive:false});
+    $('#cropZoom').addEventListener('input', e => cropZoomTo(+e.target.value));
+  };
+  img.src = src;
+}
+function cropReset(){ CROP.z = 1; const s = CROP.base; CROP.x = (CROP.VW-CROP.w*s)/2; CROP.y = (CROP.VH-CROP.h*s)/2; cropApply(); }
+function cropZoomTo(z){
+  z = Math.min(4, Math.max(1, z)); const s0 = CROP.base*CROP.z, s1 = CROP.base*z;
+  const cx = (CROP.VW/2-CROP.x)/s0, cy = (CROP.VH/2-CROP.y)/s0;
+  CROP.z = z; CROP.x = CROP.VW/2-cx*s1; CROP.y = CROP.VH/2-cy*s1; cropApply();
+}
+function cropApply(){
+  const s = CROP.base*CROP.z, w = CROP.w*s, h = CROP.h*s;
+  CROP.x = Math.min(0, Math.max(CROP.VW-w, CROP.x)); CROP.y = Math.min(0, Math.max(CROP.VH-h, CROP.y));
+  const img = $('#cropImg'); if (img) img.style.transform = `translate(${CROP.x}px,${CROP.y}px) scale(${s})`;
+  const zr = $('#cropZoom'); if (zr && Math.abs(+zr.value-CROP.z)>0.001) zr.value = CROP.z;
+}
+function cropDone(){
+  const W = 300, H = 350, k = W/CROP.VW, s = CROP.base*CROP.z, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,W,H);
+  x.drawImage($('#cropImg'), CROP.x*k, CROP.y*k, CROP.w*s*k, CROP.h*s*k);
+  const crop = { z:+CROP.z.toFixed(3), fx:+(((CROP.VW/2-CROP.x)/s)/CROP.w).toFixed(4), fy:+(((CROP.VH/2-CROP.y)/s)/CROP.h).toFixed(4) };
+  const out = c.toDataURL('image/jpeg', 0.85), src = CROP.src, cb = CROP.done; closeSheet(); cb && cb(out, src, crop);
+}
+function photoCtlHTML(){
+  return `<label class="btn ghost sm" style="cursor:pointer">📷 ${S.draftPhoto?'Change':'Add'} photo<input type="file" accept="image/*" hidden onchange="pickPhoto(this)"></label>
+    ${S.draftPhoto?`<button type="button" class="btn ghost sm" style="margin-top:6px" onclick="adjustDraft()">✂️ Adjust / centre face</button>
+    <button type="button" class="btn ghost sm" style="margin-top:6px" onclick="S.draftPhoto=null;S.draftOrig=null;S.draftCrop=null;refreshPhotoCtl()">Remove</button>`:''}
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Passport-style photo, used on the ID card</p>`;
+}
+function refreshPhotoCtl(){ $('#phPrev').innerHTML = S.draftPhoto ? `<img src="${S.draftPhoto}">` : 'No photo'; const c = $('#phCtl'); if (c) c.innerHTML = photoCtlHTML(); }
+function pickPhoto(input){
+  loadPhotoFile(input.files && input.files[0], orig => openCropper(orig, (photo, src, crop) => { S.draftPhoto = photo; S.draftOrig = src; S.draftCrop = crop; refreshPhotoCtl(); }));
+  input.value = '';
+}
+function adjustDraft(){ const src = S.draftOrig || S.draftPhoto; if (src) openCropper(src, (photo, s, crop) => { S.draftPhoto = photo; S.draftOrig = s; S.draftCrop = crop; refreshPhotoCtl(); }, null, S.draftOrig ? S.draftCrop : null); }
+function adjustStudentPhoto(id, file){
+  const s = Store.data.students[id]; if (!s) return;
+  const save = (photo, src, crop) => { S.sid = id; upd(st => { st.photo = photo; st.photoOrig = src; st.photoCrop = crop; }); toast('Photo updated'); showId(id); };
+  if (file) loadPhotoFile(file, orig => openCropper(orig, save, () => showId(id)));
+  else if (s.photoOrig || s.photo) openCropper(s.photoOrig || s.photo, save, () => showId(id), s.photoOrig ? s.photoCrop : null);
 }
 function saveStudent(){
   const fd = new FormData($('#regForm')), g = k => (fd.get(k)||'').toString().trim();
@@ -698,7 +771,7 @@ function saveStudent(){
   Object.assign(base, { name:g('name'), dob:g('dob'), gender:g('gender'), blood:g('blood'), motherTongue:g('motherTongue'), prevSchool:g('prevSchool'),
     admNo:g('admNo')||nextAdmNo(), admDate:g('admDate'), cls:g('cls'), teacherId:g('teacherId'), transport:g('transport'),
     father:{name:g('f_name'),phone:g('f_phone'),occ:g('f_occ'),email:g('f_email')}, mother:{name:g('m_name'),phone:g('m_phone'),occ:g('m_occ'),email:g('m_email')},
-    address:g('address'), emergency:{name:g('e_name'),relation:g('e_relation'),phone:g('e_phone')}, allergies:g('allergies'), medical:g('medical'), photo:S.draftPhoto||'' });
+    address:g('address'), emergency:{name:g('e_name'),relation:g('e_relation'),phone:g('e_phone')}, allergies:g('allergies'), medical:g('medical'), photo:S.draftPhoto||'', photoOrig:S.draftPhoto?(S.draftOrig||''):'', photoCrop:(S.draftPhoto&&S.draftOrig&&S.draftCrop)||null });
   const wasEdit = !!S.editId;
   Store.save('students', base);
   toast(wasEdit ? 'Changes saved' : `🎉 ${base.name} registered`);
@@ -801,7 +874,8 @@ function idPreview(s){
   <div class="nm">${esc(s.name)}</div><span class="pill" style="background:${cc};margin-top:3px">${esc((s.cls||'').toUpperCase())}</span>
   <table><tr><td>Adm. No</td><td>${esc(s.admNo||'-')}</td></tr><tr><td>D.O.B</td><td>${fmt(s.dob)||'-'}</td></tr><tr><td>Blood Gr.</td><td>${esc(s.blood||'-')}</td></tr><tr><td>Phone</td><td>${esc((s.father&&s.father.phone)||(s.mother&&s.mother.phone)||'-')}</td></tr></table></div><div class="rainbow"></div></div>`;
 }
-function showId(id){ const s=Store.data.students[id]; if(!s) return; S.sid=id; sheet(`<h3>ID card preview</h3>${idPreview(s)}<p class="muted" style="text-align:center;font-size:12.5px">The PDF includes the front and back (emergency contact, address, return-to school).</p><div class="acts"><button class="btn ghost" onclick="closeSheet()">Close</button><button class="btn green" onclick="download('idcard')">Download ID PDF</button></div>`); }
+function showId(id){ const s=Store.data.students[id]; if(!s) return; S.sid=id; sheet(`<h3>ID card preview</h3>${idPreview(s)}<div style="text-align:center;margin:10px 0 4px">${s.photo?`<button class="btn ghost sm" onclick="adjustStudentPhoto('${esc(s.id)}')">✂️ Adjust photo / centre face</button> `:''}<label class="btn ghost sm" style="cursor:pointer">📷 ${s.photo?'New':'Add'} photo<input type="file" accept="image/*" hidden onchange="adjustStudentPhoto('${esc(s.id)}',this.files[0])"></label></div>
+<p class="muted" style="text-align:center;font-size:12.5px">The PDF includes the front and back (emergency contact, address, return-to school).</p><div class="acts"><button class="btn ghost" onclick="closeSheet()">Close</button><button class="btn green" onclick="download('idcard')">Download ID PDF</button></div>`); }
 function viewIdCards(){
   const all = students().filter(s=>S.cls==='All'||s.cls===S.cls);
   return `<div class="hello"><h1>ID Cards</h1><p>Tap a student to preview and download their card</p></div>
@@ -855,10 +929,14 @@ function viewTeachers(){
   <div class="card"><h3>🏫 School details <small class="muted" style="font-family:Nunito;font-size:12px">printed on PDFs</small></h3>
   <form id="schoolForm" onsubmit="event.preventDefault();saveSchool()"><fieldset ${ro}>
     <label class="f"><span>School name</span><input type="text" name="name" value="${esc(sc.name)}"></label>
-    <label class="f"><span>Address</span><input type="text" name="address" value="${esc(sc.address)}"></label>
+    <label class="f"><span>Address <small style="font-weight:600">(full address – shown on ID card back)</small></span><textarea name="address" rows="3">${esc(sc.address)}</textarea></label>
     <div class="row2"><label class="f"><span>Phone</span><input type="tel" name="phone" value="${esc(sc.phone)}"></label><label class="f"><span>Academic year</span><input type="text" name="year" value="${esc(sc.year)}" placeholder="2026-27"></label></div>
     <label class="f"><span>Email</span><input type="email" name="email" value="${esc(sc.email)}"></label>
-    ${adm?'<button class="btn block">Save school details</button>':'<p class="muted" style="font-size:12.5px;margin:0">Only Admins can change school details.</p>'}</fieldset></form></div>`;
+    ${adm?'<button class="btn block">Save school details</button>':'<p class="muted" style="font-size:12.5px;margin:0">Only Admins can change school details.</p>'}</fieldset></form></div>
+  ${adm ? `<div class="card"><h3>💾 Backup &amp; restore</h3>
+    <p class="muted" style="margin:-4px 0 10px;font-size:13px">Download a backup file of all students (with photos, notes and progress), class teachers and school details. Keep it on your computer or Google Drive. Tip: download one every week.</p>
+    <button class="btn green block" onclick="downloadBackup()">⬇ Download backup (${all.length} students)</button>
+    <label class="btn ghost block" style="margin-top:8px;cursor:pointer">⬆ Restore from backup file<input type="file" accept=".json,application/json" hidden onchange="pickBackup(this)"></label></div>` : ''}`;
 }
 async function changeRole(uid, role){
   if (role === 'remove') { await removeUser(uid); return; }
@@ -868,6 +946,50 @@ async function removeUser(uid){
   const u = Store.data.users[uid] || {};
   if (await confirmBox('Remove access?', (u.email||'This person') + ' will no longer be able to open student records. They can sign in again later and wait for approval.', 'Remove')) { Store.removeUser(uid); toast('Access removed'); }
   else render();
+}
+function downloadBackup(){
+  const data = { app:'little-wings', version:1, exportedAt:new Date().toISOString(), exportedBy:(Store.user&&Store.user.email)||'',
+    school:Store.data.school, teachers:teachers(), students:students() };
+  const blob = new Blob([JSON.stringify(data)], { type:'application/json' }), url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `LittleWings_Backup_${today()}.json`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000); toast(`Backup downloaded – ${data.students.length} students`);
+}
+function pickBackup(input){
+  const file = input.files && input.files[0]; input.value = ''; if (!file) return;
+  const r = new FileReader();
+  r.onload = () => {
+    let d; try { d = JSON.parse(r.result); } catch(e) { toast('That file is not a Little Wings backup'); return; }
+    if (!d || d.app !== 'little-wings' || !Array.isArray(d.students) || !Array.isArray(d.teachers)) { toast('That file is not a Little Wings backup'); return; }
+    window._backup = d;
+    const when = d.exportedAt ? new Date(d.exportedAt).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}) : 'unknown date';
+    const newS = d.students.filter(s => s && s.id && !Store.data.students[s.id]).length;
+    sheet(`<h3>Restore backup?</h3>
+      <p>Backup from <b>${esc(when)}</b>${d.exportedBy?` by ${esc(d.exportedBy)}`:''}</p>
+      <dl class="kv"><dt>Students</dt><dd>${d.students.length} (${newS} new, ${d.students.length-newS} will be replaced by the backup copy)</dd><dt>Class teachers</dt><dd>${d.teachers.length}</dd><dt>School details</dt><dd>${d.school?'Yes':'No'}</dd></dl>
+      <p class="muted" style="font-size:13px">Students and teachers that are in the app but <b>not</b> in this backup are kept. Login accounts are not changed.</p>
+      <div class="acts"><button class="btn ghost" onclick="closeSheet()">Cancel</button><button class="btn pink" id="restoreBtn" onclick="restoreBackup()">Restore</button></div>`);
+  };
+  r.readAsText(file);
+}
+async function restoreBackup(){
+  const d = window._backup; if (!d || !Store.fs) return;
+  const btn = $('#restoreBtn'); if (btn) { btn.disabled = true; btn.textContent = 'Restoring…'; }
+  const ops = [];
+  d.students.forEach(s => { if (s && s.id) ops.push(['students', s]); });
+  d.teachers.forEach(t => { if (t && t.id) ops.push(['teachers', t]); });
+  try {
+    for (let i = 0; i < ops.length; i += 20) {
+      const b = Store.fs.batch();
+      ops.slice(i, i+20).forEach(([col, o]) => b.set(Store.fs.collection(col).doc(String(o.id)), o));
+      await b.commit();
+      if (btn) btn.textContent = `Restoring… ${Math.min(i+20, ops.length)}/${ops.length}`;
+    }
+    if (d.school && typeof d.school === 'object') await Store.fs.doc('settings/school').set(d.school);
+    closeSheet(); toast(`Restored ${d.students.length} students and ${d.teachers.length} teachers`); window._backup = null;
+  } catch(e) {
+    console.error(e); closeSheet();
+    toast(e && e.code==='permission-denied' ? 'Only Admins can restore backups' : 'Restore stopped – check your internet and try again (already restored records are kept)');
+  }
 }
 function copyLink(){
   const url = location.origin + location.pathname;
